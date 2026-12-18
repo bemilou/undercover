@@ -406,7 +406,8 @@ function start(){
 function setup(){
   const pcs=Array.from({length:S.n},(_,i)=>`<div class="pc"><button data-avp="${i}" aria-label="Changer l'avatar du joueur ${i+1}">${avAt(S.av[i],52)}</button><input id="nm${i}" data-i="${i}" placeholder="Joueur ${i+1}" value="${esc(S.names[i]||"")}" aria-label="Nom du joueur ${i+1}"></div>`).join("");
   const civ=S.n-S.u-(S.w?1:0);
-  return `<section class="p"><h2>Les joueurs</h2>
+  return `<section class="p" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div style="flex:1 1 200px"><h2 style="margin-bottom:4px">Jouer en ligne</h2><p class="note" style="margin:0">Chacun sur son téléphone, même à distance, avec un code de partie.</p></div><button class="go" style="width:auto;flex:none" data-a="online">Jouer en ligne</button></section>
+  <section class="p"><h2>Les joueurs</h2>
   <div class="row"><span>Nombre de joueurs</span><div class="step"><button data-a="n-" aria-label="Moins">−</button><b>${S.n}</b><button data-a="n+" aria-label="Plus">+</button></div></div>
   <div class="row" style="margin-top:10px"><span>Undercover</span><div class="step"><button data-a="u-" aria-label="Moins">−</button><b>${S.u}</b><button data-a="u+" aria-label="Plus">+</button></div></div>
   <label class="sw" style="margin-top:12px"><input type="checkbox" id="mw" ${S.w?"checked":""} ${S.n<4?"disabled":""}> Ajouter un Mr. White (aucun mot)</label>
@@ -469,12 +470,18 @@ function elim(){
   },1600);
 }
 function render(scroll=true){
-  const v={setup,reveal,play,end}[S.screen]();
-  const app=$("app"),key=S.screen+S.idx;
+  const v={setup,reveal,play,end,online:onlineView}[S.screen]();
+  const app=$("app"),key=S.screen==="online"?"o"+(ON?ON.code:"")+(R?R.phase+(R.round||0):"-"):S.screen+S.idx;
+  const keep={},fid=document.activeElement&&app.contains(document.activeElement)?document.activeElement.id:null;
+  app.querySelectorAll("input[id]").forEach(i=>{if(i.type!=="checkbox")keep[i.id]=i.value});
+  const cb=$("chatbox"),atBottom=!cb||cb.scrollHeight-cb.scrollTop-cb.clientHeight<40;
   app.innerHTML=v;
+  for(const id in keep){const i=$(id);if(i&&i.type!=="checkbox"&&key===lastKey)i.value=keep[id]}
+  if(fid&&$(fid)&&key===lastKey){$(fid).focus()}
+  const cb2=$("chatbox");if(cb2&&atBottom)cb2.scrollTop=cb2.scrollHeight;
   if(key!==lastKey){app.classList.remove("anim");void app.offsetWidth;app.classList.add("anim");if(S.screen==="end"&&S.winner!=="x"){burst();sfx.win()}if(scroll)window.scrollTo(0,0)}
   lastKey=key;
-  if(S.screen!=="play"&&!$("mbox").querySelector(".sks,.avg"))modal("");
+  if(S.screen!=="play"&&S.screen!=="online"&&!$("mbox").querySelector(".sks,.avg"))modal("");
 }
 function applySkin(){
   const k=SKINS[skin],r=document.documentElement.style;
@@ -492,9 +499,9 @@ function skinPicker(){
 }
 let avEdit=null;
 function avPicker(i){
-  avEdit=i;
-  modal(`<div class="big" style="font-size:26px">Choisis ton avatar</div><p class="note" style="margin-bottom:14px">${esc((S.names[i]||"").trim()||"Joueur "+(i+1))}</p>
-  <div class="avg">${AV[skin].map((a,k)=>`<button data-avs="${k}" aria-pressed="${S.av[i]===k}">${avAt(k,56)}${esc(a[0])}</button>`).join("")}</div>
+  avEdit=i;const cur=i==="o"?oAv:i==="me"?(R?.players?.[myPid]?.av||0):S.av[i];
+  modal(`<div class="big" style="font-size:26px">Choisis ton avatar</div><p class="note" style="margin-bottom:14px">${typeof i==="number"?esc((S.names[i]||"").trim()||"Joueur "+(i+1)):"Ton avatar"}</p>
+  <div class="avg">${AV[skin].map((a,k)=>`<button data-avs="${k}" aria-pressed="${cur===k}">${avAt(k,56)}${esc(a[0])}</button>`).join("")}</div>
   <div class="btns"><button class="alt" data-a="close">Fermer</button></div>`);
 }
 
@@ -502,9 +509,9 @@ document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||b.disabled)return;
   const a=b.dataset.a;
   if(a!=="snd")sfx.tap();
-  if(b.dataset.skin){skin=b.dataset.skin;save("uc-skin",skin);applySkin();skinPicker();if(S.screen!=="reveal")render(false);else render(false);return}
-  if(b.dataset.avp!==undefined){avPicker(+b.dataset.avp);return}
-  if(b.dataset.avs!==undefined){S.av[avEdit]=+b.dataset.avs;save("uc-av",S.av);modal("");render(false);return}
+  if(b.dataset.skin){skin=b.dataset.skin;save("uc-skin",skin);applySkin();if(ON&&R&&isHost())upd({skin});skinPicker();if(S.screen!=="reveal")render(false);else render(false);return}
+  if(b.dataset.avp!==undefined){const v=b.dataset.avp;avPicker(v==="o"||v==="me"?v:+v);return}
+  if(b.dataset.avs!==undefined){const k=+b.dataset.avs;if(avEdit==="o"){oAv=k;save("uc-oav",k)}else if(avEdit==="me"){upd({["players/"+myPid+"/av"]:k})}else{S.av[avEdit]=k;save("uc-av",S.av)}modal("");render(false);return}
   if(b.dataset.t){const t=b.dataset.t;S.themes=S.themes.includes(t)?(S.themes.length>1?S.themes.filter(x=>x!==t):S.themes):[...S.themes,t];render(false);return}
   if(b.dataset.p!==undefined){S.pick=+b.dataset.p;render(false);return}
   if(a==="skins"){skinPicker();return}
@@ -526,6 +533,7 @@ document.addEventListener("click",e=>{
   else if(a==="close"){modal("");return}
   else if(a==="again")return start();
   else if(a==="setup"){S.screen="setup"}
+  else if(a==="online"){S.screen="online";oErr=""}
   else return;
   render(a!=="n-"&&a!=="n+"&&a!=="u-"&&a!=="u+");
 });
@@ -535,8 +543,260 @@ document.addEventListener("input",e=>{
   if(e.target.dataset.i!==undefined){S.names[+e.target.dataset.i]=e.target.value;save("uc-names",S.names)}
 });
 
+
+/* ================= MODE EN LIGNE ================= */
+const QS=new URLSearchParams(location.search);
+const DB=(QS.get("db")||"https://undercover-155ff-default-rtdb.europe-west1.firebasedatabase.app").replace(/\/$/,"");
+const TS={".sv":"timestamp"};
+let ON=load("uc-on",null),R=null,es=null,oErr="",lastElimK=null,prevPhase=null,prevTurnMe=false,peek=false,joinCode=(QS.get("partie")||"").toUpperCase().slice(0,6),oAv=load("uc-oav",rnd(8));
+let myPid=load("uc-pid",null);if(!myPid){myPid=Math.random().toString(36).slice(2,12);save("uc-pid",myPid)}
+const api=(path,method="GET",body)=>fetch(`${DB}/rooms/${path}.json`,{method,body:body===undefined?undefined:JSON.stringify(body)}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
+const upd=b=>ON&&api(ON.code,"PATCH",b).catch(()=>{oErr="Connexion perdue, réessaie.";render(false)});
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).split("").reverse().join("");
+const dec=s=>{try{return JSON.parse(decodeURIComponent(escape(atob(String(s).split("").reverse().join("")))))}catch(e){return null}};
+const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function setAt(obj,path,val){
+  const ps=path.split("/").filter(Boolean);if(!ps.length)return val;
+  const root=obj&&typeof obj==="object"?{...obj}:{};let cur=root;
+  for(let i=0;i<ps.length-1;i++){cur[ps[i]]=cur[ps[i]]&&typeof cur[ps[i]]==="object"?{...cur[ps[i]]}:{};cur=cur[ps[i]]}
+  const k=ps[ps.length-1];if(val===null)delete cur[k];else cur[k]=val;return root;
+}
+const isHost=()=>R&&R.host===myPid;
+const plist=()=>Object.entries(R?.players||{}).map(([id,p])=>({id,...p})).sort((a,b)=>(a.j||0)-(b.j||0));
+const order=()=>String(R?.order||"").split(",").filter(id=>R.players?.[id]);
+const alive=()=>order().filter(id=>R.players[id].alive);
+const roleOf=id=>dec(R?.sec?.[id])?.r;
+const pairOf=()=>dec(R?.sec?._)||{};
+const pn=id=>R?.players?.[id]?.name||"?";
+const pav=(id,s)=>avAt(R?.players?.[id]?.av||0,s);
+const maxUo=(n,w)=>Math.max(1,Math.floor((n-(w?1:0)-1)/2));
+
+function subscribe(code){
+  try{es&&es.close()}catch(e){}
+  R=null;lastElimK=null;prevPhase=null;
+  es=new EventSource(`${DB}/rooms/${code}.json`);
+  const on=(e,patch)=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;
+    if(patch&&d.data&&typeof d.data==="object"){for(const k in d.data)R=setAt(R,(d.path+"/"+k),d.data[k])}else R=setAt(R,d.path,d.data);
+    onRoom()};
+  es.addEventListener("put",e=>on(e,false));
+  es.addEventListener("patch",e=>on(e,true));
+  es.onerror=()=>{oErr=navigator.onLine===false?"Pas de connexion internet.":"";};
+}
+function leaveRoom(){
+  if(R&&R.phase==="lobby"&&R.players){
+    const others=plist().filter(p=>p.id!==myPid);
+    const b={["players/"+myPid]:null};if(isHost()&&others[0])b.host=others[0].id;
+    if(!others.length)api(ON.code,"DELETE").catch(()=>{});else upd(b);
+  }
+  try{es&&es.close()}catch(e){}es=null;ON=null;R=null;save("uc-on",null);S.screen="online";render();
+}
+function onRoom(){
+  if(!ON)return;
+  if(R===null){oErr="Cette partie n'existe plus.";try{es.close()}catch(e){}ON=null;save("uc-on",null);render();return}
+  if(R.skin&&SKINS[R.skin]&&R.skin!==skin){skin=R.skin;applySkin()}
+  if(R.players&&!R.players[myPid]&&R.phase){oErr="Tu ne fais plus partie de cette partie.";try{es.close()}catch(e){}ON=null;save("uc-on",null);R=null;render();return}
+  const ph=R.phase;
+  if(prevPhase!==null&&ph!==prevPhase){
+    if(ph==="clue"&&prevPhase!=="reveal"){sfx.reveal();vib(60);peek=false}
+    if(ph==="vote")sfx.caught();
+    if(ph==="end"){const w=R.winner;setTimeout(()=>{burst();sfx.win()},300)}
+  }
+  const k=R.elim?R.elim.k+":"+R.elim.id:null;
+  if(lastElimK===null)lastElimK=k||"";
+  else if(k&&k!==lastElimK&&ph==="reveal"){lastElimK=k;suspense(R.elim)}
+  const myTurn=ph==="clue"&&alive()[R.turn]===myPid;
+  if(myTurn&&!prevTurnMe){sfx.reveal();vib([80,60,80])}
+  prevTurnMe=myTurn;prevPhase=ph;
+  // vote automatique quand tout le monde a voté
+  if(ph==="vote"){const al=alive(),v=R.votes||{};if(al.length&&al.every(id=>v[id]))tally()}
+  render(false);
+}
+function suspense(el){
+  const p={name:pn(el.id),role:el.r};
+  modal(`<div class="shk" style="display:inline-block">${pav(el.id,110)}</div><p class="big" style="font-size:26px;margin-top:14px">${esc(p.name)} était…</p>${el.tie?'<p class="note">Égalité : le sort a tranché.</p>':''}<div class="d3"><i></i><i></i><i></i></div>`);
+  sfx.drum();
+  setTimeout(()=>{
+    vib(p.role==="c"?80:[100,60,200]);
+    if(p.role==="c")sfx.oops();else{sfx.caught();burst(30)}
+    modal(`${pav(el.id,90)}<div class="big boom" style="color:${p.role==="u"?"var(--hot)":"var(--ink)"}">${roleName(p.role)}</div><p>${p.role==="u"?"Bien vu, un imposteur de moins !":p.role==="w"?"Mr. White peut encore gagner en devinant le mot !":"Aïe, c'était un innocent…"}</p><div class="btns"><button class="go" data-a="close">OK</button></div>`);
+  },1600);
+}
+async function createRoom(){
+  const name=(($("oname")||{}).value||"").trim().slice(0,16)||"Hôte";save("uc-oname",name);
+  const A="ABCDEFGHJKLMNPQRSTUVWXYZ";let code="";
+  try{
+    for(let t=0;t<6;t++){code=Array.from({length:4},()=>A[rnd(A.length)]).join("");if(await api(code)===null)break}
+    await api(code,"PUT",{host:myPid,created:TS,skin,themes:S.themes.join("|"),u:1,w:false,phase:"lobby",players:{[myPid]:{name,av:oAv,j:TS,alive:true}}});
+    ON={code};save("uc-on",ON);oErr="";subscribe(code);
+  }catch(e){oErr="Impossible de créer la partie. Vérifie ta connexion.";render(false)}
+}
+async function joinRoom(){
+  const code=(($("ocode")||{}).value||"").trim().toUpperCase();
+  const name=(($("oname")||{}).value||"").trim().slice(0,16)||"Joueur";save("uc-oname",name);
+  if(code.length<4){oErr="Entre le code de la partie (4 lettres).";render(false);return}
+  try{
+    const r=await api(code);
+    if(!r){oErr="Aucune partie avec ce code.";render(false);return}
+    if(r.phase!=="lobby"&&!(r.players&&r.players[myPid])){oErr="Cette partie a déjà commencé.";render(false);return}
+    if(Object.keys(r.players||{}).length>=20&&!(r.players||{})[myPid]){oErr="La partie est pleine (20 joueurs).";render(false);return}
+    if(!(r.players||{})[myPid])await api(code+"/players/"+myPid,"PUT",{name,av:oAv,j:TS,alive:true});
+    ON={code};save("uc-on",ON);oErr="";subscribe(code);
+  }catch(e){oErr="Impossible de rejoindre. Vérifie le code et ta connexion.";render(false)}
+}
+function startOnline(){
+  const ps=plist(),n=ps.length;if(n<3)return;
+  const w=!!R.w&&n>=4,u=Math.min(Math.max(1,R.u||1),maxUo(n,w));
+  const keepT=S.themes;S.themes=String(R.themes||"").split("|").filter(t=>PAIRS[t]);if(!S.themes.length)S.themes=THEMES.slice();
+  const [c,uw]=pickPair();S.themes=keepT;
+  const roles=shuffle([...Array(u).fill("u"),...(w?["w"]:[]),...Array(n-u-(w?1:0)).fill("c")]);
+  let ids=shuffle(ps.map(p=>p.id));
+  const sec={_:enc({c,u:uw})};ids.forEach((id,i)=>{sec[id]=enc({r:roles[i],w:roles[i]==="c"?c:roles[i]==="u"?uw:null})});
+  ids=shuffle(ids);while(dec(sec[ids[0]]).r==="w")ids.push(ids.shift());
+  const b={phase:"clue",round:1,turn:0,order:ids.join(","),sec,votes:null,clues:null,elim:null,mrw:null,winner:null};
+  ids.forEach(id=>b["players/"+id+"/alive"]=true);
+  upd(b);
+}
+function submitClue(){
+  const el=$("clue");const t=(el&&el.value||"").trim().slice(0,30);if(!t)return;
+  const al=alive();if(al[R.turn]!==myPid)return;
+  el.value="";upd({["clues/r"+R.round+"/"+myPid]:t,turn:R.turn+1,phase:R.turn+1>=al.length?"vote":"clue"});
+}
+function skipTurn(){const al=alive();upd({turn:R.turn+1,phase:R.turn+1>=al.length?"vote":"clue"})}
+function tally(){
+  if(!R||R.phase!=="vote")return;
+  const v=R.votes||{},al=alive(),cnt={};
+  al.forEach(id=>{const t=v[id];if(t&&R.players[t]&&R.players[t].alive)cnt[t]=(cnt[t]||0)+1});
+  const ks=Object.keys(cnt);if(!ks.length)return;
+  const mx=Math.max(...ks.map(k=>cnt[k])),tied=ks.filter(k=>cnt[k]===mx).sort();
+  const id=tied[(R.round||1)%tied.length];
+  upd({phase:"reveal",elim:{id,r:roleOf(id),k:R.round,tie:tied.length>1},["players/"+id+"/alive"]:false});
+}
+function winOnline(){
+  const al=alive(),imp=al.filter(id=>roleOf(id)!=="c").length,civ=al.length-imp;
+  if(!imp)return "c";if(civ<=1)return al.some(id=>roleOf(id)==="u")?"u":"w";return null;
+}
+function nextRound(){
+  const w=winOnline();
+  if(w)upd({phase:"end",winner:w});else upd({phase:"clue",round:(R.round||1)+1,turn:0,votes:null,mrw:null});
+}
+function guessW(){
+  const g=(($("wguess")||{}).value||"").trim().slice(0,30);if(!g)return;
+  const ok=norm(g)===norm(pairOf().c);
+  upd(ok?{mrw:{g,ok:true},phase:"end",winner:"w"}:{mrw:{g,ok:false}});
+}
+function sendChat(){const el=$("chat");const t=(el&&el.value||"").trim().slice(0,120);if(!t)return;el.value="";api(ON.code+"/chat","POST",{p:myPid,t,ts:TS}).catch(()=>{})}
+function replay(){
+  const b={phase:"lobby",sec:null,order:null,clues:null,votes:null,elim:null,mrw:null,winner:null,round:null,turn:null,chat:null};
+  plist().forEach(p=>b["players/"+p.id+"/alive"]=true);upd(b);
+}
+
+/* ---------- vues en ligne ---------- */
+const errBox=()=>oErr?`<div class="banner" style="background:var(--hot);color:var(--onhot)">${esc(oErr)}</div>`:"";
+function onlineHome(){
+  const nm=esc(load("uc-oname","")||(S.names[0]||""));
+  return `${errBox()}<section class="p"><h2>Ton profil</h2><div class="pc"><button data-avp="o" aria-label="Changer ton avatar">${avAt(oAv,56)}</button><input id="oname" maxlength="16" placeholder="Ton prénom" value="${nm}" aria-label="Ton prénom"></div></section>
+  <section class="p"><h2>Rejoindre une partie</h2><div class="row" style="flex-wrap:nowrap"><input id="ocode" maxlength="6" placeholder="CODE" value="${esc(joinCode)}" aria-label="Code de la partie" style="text-transform:uppercase;font-family:var(--tf),Bungee;font-size:22px;letter-spacing:.1em;text-align:center"><button class="go" style="width:auto;min-height:52px;flex:none" data-o="join">Rejoindre</button></div></section>
+  <section class="p"><h2>Créer une partie</h2><p class="note" style="margin:0 0 12px">Tu reçois un code à envoyer à tes amis. Chacun joue sur son téléphone, même de chez soi.</p><button class="go" data-o="create">Créer une partie</button></section>
+  <div class="btns"><button class="alt" data-a="setup">Retour au jeu sur un téléphone</button></div>`;
+}
+function shareLink(){return location.origin+location.pathname+"?partie="+ON.code}
+function lobby(){
+  const ps=plist(),n=ps.length,h=isHost(),w=!!R.w&&n>=4,u=Math.min(R.u||1,maxUo(Math.max(n,3),w));
+  return `${errBox()}<section class="p" style="text-align:center"><p style="margin:0">Code de la partie</p><div class="big" style="font-size:clamp(48px,16vw,80px);color:var(--h);letter-spacing:.08em;animation:pulse 2.4s infinite">${esc(ON.code)}</div>
+  <p class="note">Tes amis ouvrent le jeu, touchent « Jouer en ligne » et tapent ce code. Ou envoie-leur le lien direct.</p>
+  <div class="btns"><button class="alt" data-o="copy" id="cpy">Copier le lien d'invitation</button></div></section>
+  <section class="p"><h2>Joueurs (${n})</h2><div class="pl">${ps.map(p=>`<button ${p.id===myPid?'data-avp="me"':"disabled"} style="cursor:${p.id===myPid?"pointer":"default"}">${avAt(p.av||0,44)}<span>${esc(p.name)}${p.id===R.host?"<small>Hôte</small>":p.id===myPid?"<small>Toi (touche pour l'avatar)</small>":""}</span></button>`).join("")}</div></section>
+  ${h?`<section class="p"><h2>Réglages</h2>
+  <div class="row"><span>Undercover</span><div class="step"><button data-o="u-" aria-label="Moins">−</button><b>${u}</b><button data-o="u+" aria-label="Plus">+</button></div></div>
+  <label class="sw" style="margin-top:12px"><input type="checkbox" id="omw" ${R.w?"checked":""}> Ajouter un Mr. White (dès 4 joueurs)</label>
+  <p class="note">L'ambiance que tu choisis en haut s'applique à tout le monde. Thèmes de mots : ceux cochés dans tes réglages.</p></section>
+  <button class="go" data-o="start" ${n<3?"disabled style='opacity:.5'":""}>${n<3?"Il faut au moins 3 joueurs":"Lancer la partie"}</button>`
+  :`<div class="banner">${pav(R.host,40)}<span>En attente que ${esc(pn(R.host))} lance la partie…</span></div>`}
+  <div class="btns"><button class="alt" data-o="leave">Quitter la partie</button></div>`;
+}
+function myWordCard(){
+  const s=dec(R.sec?.[myPid])||{};
+  return peek?`<div class="secret" style="padding:22px 16px;margin-bottom:12px">${s.r==="w"?`<small>Tu n'as pas de mot</small><div class="big" style="font-size:34px">Mr. White</div>`:`<small>Ton mot</small><div class="big" style="font-size:34px">${esc(s.w||"")}</div>`}</div><button class="alt" style="width:100%;margin-bottom:14px" data-o="peek">Cacher mon mot</button>`
+   :`<button class="go" style="margin-bottom:14px" data-o="peek">Voir mon mot</button>`;
+}
+function cluesBoard(){
+  const rs=[];for(let r=1;r<=(R.round||1);r++)rs.push(r);
+  return `<section class="p"><h2>Indices</h2>${rs.reverse().map(r=>{const c=R.clues?.["r"+r]||{};const ids=order().filter(id=>c[id]);if(!ids.length&&r!==R.round)return"";
+    return `<p class="note" style="margin:6px 0">Tour ${r}</p>${ids.map(id=>`<div style="display:flex;align-items:center;gap:10px;margin:6px 0">${pav(id,34)}<b style="min-width:0">${esc(pn(id))}</b><span style="margin-left:auto;background:var(--card);border-radius:12px;padding:6px 12px;font-weight:700">${esc(c[id])}</span></div>`).join("")||'<p class="note">Pas encore d\'indice.</p>'}`}).join("")}</section>`;
+}
+function chatBox(){
+  const m=Object.entries(R.chat||{}).sort((a,b)=>a[0]<b[0]?-1:1).slice(-40);
+  return `<section class="p"><h2>Discussion</h2><div id="chatbox" style="max-height:220px;overflow:auto;display:grid;gap:6px;margin-bottom:10px">${m.length?m.map(([,x])=>`<div style="display:flex;gap:8px;align-items:flex-start">${pav(x.p,26)}<span><b style="font-size:14px">${esc(pn(x.p))}</b><br>${esc(x.t)}</span></div>`).join(""):'<p class="note" style="margin:0">Accuse, défends-toi, bluffe…</p>'}</div>
+  <div class="row" style="flex-wrap:nowrap"><input id="chat" maxlength="120" placeholder="Écris un message" aria-label="Message"><button class="alt" data-o="chat" style="flex:none">Envoyer</button></div></section>`;
+}
+function oClue(){
+  const al=alive(),cur=al[R.turn],me=cur===myPid;
+  return `${errBox()}<div class="banner">${pav(cur,44)}<span>${me?"À toi ! Donne un indice sur ton mot.":`Tour ${R.round} : c'est à ${esc(pn(cur))} de donner son indice.`}</span></div>
+  ${myWordCard()}
+  ${me?`<section class="p"><h2>Ton indice</h2><div class="row" style="flex-wrap:nowrap"><input id="clue" maxlength="30" placeholder="Un mot ou deux" aria-label="Ton indice"><button class="go" style="width:auto;min-height:50px;flex:none" data-o="clue">Envoyer</button></div></section>`
+  :`<div class="btns" style="margin:0 0 14px"><button class="alt" data-o="skip">${esc(pn(cur))} est absent ? Passer son tour</button></div>`}
+  ${cluesBoard()}${chatBox()}${quitBtn()}`;
+}
+function oVote(){
+  const al=alive(),v=R.votes||{},mine=v[myPid],amAlive=al.includes(myPid),nv=al.filter(id=>v[id]).length;
+  return `${errBox()}<div class="banner"><span>Place au vote ! ${nv}/${al.length} ont voté.</span></div>
+  ${myWordCard()}
+  ${amAlive?`<section class="p"><h2>Qui est l'imposteur ?</h2><div class="pl">${al.filter(id=>id!==myPid).map(id=>`<button data-ov="${id}" aria-pressed="${mine===id}">${pav(id,44)}<span>${esc(pn(id))}${v[id]?"<small>a voté</small>":""}</span></button>`).join("")}</div><p class="note">${mine?"Tu peux changer ton vote tant que tout le monde n'a pas voté.":"Touche un joueur pour voter."}</p></section>`
+  :`<section class="p"><h2>Tu es éliminé</h2><p class="note" style="margin:0">Regarde les autres voter…</p></section>`}
+  ${isHost()&&nv>0?`<div class="btns" style="margin:0 0 14px"><button class="alt" data-o="tally">Clore le vote maintenant</button></div>`:""}
+  ${cluesBoard()}${chatBox()}${quitBtn()}`;
+}
+function oReveal(){
+  const el=R.elim||{},isW=el.r==="w",mrw=R.mrw;
+  const wPart=isW?(mrw?`<p>Mr. White a proposé <b>${esc(mrw.g)}</b>… raté !</p>`:el.id===myPid?`<section class="p"><h2>Dernière chance</h2><p class="note" style="margin:0 0 10px">Devine le mot des civils pour gagner.</p><div class="row" style="flex-wrap:nowrap"><input id="wguess" maxlength="30" placeholder="Le mot des civils" aria-label="Ta proposition"><button class="go" style="width:auto;min-height:50px;flex:none" data-o="wguess">Valider</button></div></section>`:`<p>Mr. White cherche le mot des civils…</p>`):"";
+  const canGo=!isW||mrw||isHost();
+  return `${errBox()}<section class="p" style="text-align:center">${pav(el.id,90)}<p style="margin:10px 0 0">${esc(pn(el.id))} était</p><div class="big" style="font-size:34px;color:${el.r==="u"?"var(--hot)":"var(--ink)"}">${roleName(el.r)}</div>${wPart}</section>
+  ${canGo?`<button class="go" data-o="next">${isW&&!mrw?"Passer (Mr. White absent)":"Tour suivant"}</button>`:""}
+  <div style="height:14px"></div>${cluesBoard()}${chatBox()}${quitBtn()}`;
+}
+function oEnd(){
+  const p=pairOf(),wn=R.winner,msg=SKINS[skin].win[wn]||"Fin de partie";
+  const champs=plist().filter(x=>{const r=roleOf(x.id);return wn==="c"?r==="c":wn==="w"?r==="w":r!=="c"});
+  return `<div class="stage"><div class="wint big">${msg}</div><div class="podium">${champs.map(x=>avAt(x.av||0,64)).join("")}</div>${R.mrw?.ok?`<p>Mr. White a trouvé : <b>${esc(R.mrw.g)}</b></p>`:""}</div>
+  <section class="p"><h2>Les mots</h2><p style="margin:0;font-size:18px">Civils : <b>${esc(p.c||"")}</b><br>Undercover : <b>${esc(p.u||"")}</b></p></section>
+  <section class="p"><h2>Les rôles</h2><table class="res">${plist().map(x=>`<tr><td style="width:52px">${avAt(x.av||0,40)}</td><td>${esc(x.name)}</td><td>${tag(roleOf(x.id)||"c")}</td><td>${x.alive?"":"éliminé"}</td></tr>`).join("")}</table></section>
+  <div class="btns">${isHost()?`<button class="go" data-o="replay">Rejouer avec les mêmes joueurs</button>`:`<p class="note" style="text-align:center">L'hôte peut relancer une partie.</p>`}<button class="alt" data-o="leave">Quitter</button></div>`;
+}
+const quitBtn=()=>`<div class="btns"><button class="alt" data-o="leave">Quitter la partie</button></div>`;
+function onlineView(){
+  if(!ON)return onlineHome();
+  if(!R)return `<section class="p" style="text-align:center"><div class="d3"><i></i><i></i><i></i></div><p>Connexion à la partie ${esc(ON.code)}…</p></section>${quitBtn()}`;
+  return ({lobby,clue:oClue,vote:oVote,reveal:oReveal,end:oEnd}[R.phase]||lobby)();
+}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||b.disabled)return;
+  const o=b.dataset.o;
+  if(b.dataset.ov){upd({["votes/"+myPid]:b.dataset.ov});sfx.tap();vib(20);return}
+  if(!o)return;
+  if(o==="create")createRoom();
+  else if(o==="join")joinRoom();
+  else if(o==="leave"){if(R&&R.phase!=="lobby"&&R.phase!=="end"){modal(`<p class="big" style="font-size:24px">Quitter la partie ?</p><p>Les autres pourront continuer sans toi.</p><div class="btns"><button class="danger" data-o="leaveok">Oui, quitter</button><button class="alt" data-a="close">Non</button></div>`)}else leaveRoom()}
+  else if(o==="leaveok"){modal("");leaveRoom()}
+  else if(o==="copy"){const t="Rejoins ma partie d'Undercover ! Code : "+ON.code+" "+shareLink();try{navigator.clipboard.writeText(t).then(()=>{b.textContent="Lien copié !"},()=>{b.textContent=shareLink()})}catch(x){b.textContent=shareLink()}}
+  else if(o==="u-"&&isHost()){upd({u:Math.max(1,(R.u||1)-1)})}
+  else if(o==="u+"&&isHost()){const n=plist().length;upd({u:Math.min(maxUo(Math.max(n,3),!!R.w),(R.u||1)+1)})}
+  else if(o==="start"&&isHost())startOnline();
+  else if(o==="peek"){peek=!peek;render(false)}
+  else if(o==="clue")submitClue();
+  else if(o==="skip")skipTurn();
+  else if(o==="tally")tally();
+  else if(o==="next")nextRound();
+  else if(o==="wguess")guessW();
+  else if(o==="chat")sendChat();
+  else if(o==="replay")replay();
+});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const id=e.target.id;
+  if(id==="chat")sendChat();else if(id==="clue")submitClue();else if(id==="wguess")guessW();else if(id==="ocode")joinRoom();});
+document.addEventListener("change",e=>{if(e.target.id==="omw"&&isHost())upd({w:e.target.checked})});
+
 applySkin();
-const boot=d=>{S=d&&d.screen&&d.av?d:fresh();render()};
+const boot=d=>{S=d&&d.screen&&d.av?d:fresh();if(ON){S.screen="online";subscribe(ON.code)}else if(joinCode)S.screen="online";render()};
 window.claude?.hot?.snapshot(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 }
